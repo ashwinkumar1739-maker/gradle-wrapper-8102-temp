@@ -1,0 +1,70 @@
+name: Generate Gradle 8.10.2 Wrapper
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Generate and verify Wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DIST_SHA="31c55713e40233a8303827ceb42ca48a47267a0ad4bab9177123121e71524c26"
+          JAR_SHA="2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046"
+
+          WORK="$RUNNER_TEMP/wrapper-project"
+          OUT="$RUNNER_TEMP/wrapper-artifact"
+
+          mkdir -p "$WORK" "$OUT"
+          cd "$WORK"
+
+          echo 'rootProject.name = "wrapper-generator"' > settings.gradle.kts
+
+          gradle wrapper \
+            --gradle-version 8.10.2 \
+            --gradle-distribution-sha256-sum "$DIST_SHA"
+
+          chmod +x gradlew
+          ./gradlew --version
+
+          echo "$JAR_SHA  gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
+
+          mkdir -p "$OUT/android/gradle/wrapper"
+
+          cp gradlew "$OUT/android/"
+          cp gradlew.bat "$OUT/android/"
+          cp gradle/wrapper/gradle-wrapper.jar "$OUT/android/gradle/wrapper/"
+
+          cd "$OUT"
+          sha256sum \
+            android/gradlew \
+            android/gradlew.bat \
+            android/gradle/wrapper/gradle-wrapper.jar \
+            > SHA256SUMS.txt
+
+          cat SHA256SUMS.txt
+
+      - name: Upload verified Wrapper files
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-wrapper-8.10.2
+          path: ${{ runner.temp }}/wrapper-artifact/
+          if-no-files-found: error
+          retention-days: 7
